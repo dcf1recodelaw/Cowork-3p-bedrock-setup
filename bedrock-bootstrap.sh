@@ -112,47 +112,62 @@ main() {
     || die "No valid AWS credentials in this session."
   ok "Account: ${ACCOUNT_ID}  Region: ${REGION} (Frankfurt)"
 
-  # ── 1. Anthropic first-time-use form ───────────────────────────────────────
-  say "Step 1/6 — Anthropic use-case form"
-  if aws bedrock get-use-case-for-model-access --region "$REGION" >/dev/null 2>&1; then
-    ok "Use-case form already on file for this account/org"
-  else
-    if [[ -z "$COMPANY_NAME" || -z "$COMPANY_URL" ]]; then
-      echo "  The one-time Anthropic use-case form has not been submitted yet."
-      read -rp "  Company name: " COMPANY_NAME </dev/tty
-      COMPANY_NAME=$(sanitize_text "$COMPANY_NAME")
-      while :; do
-        read -rp "  Company website (e.g. https://www.yourfirm.de): " COMPANY_URL </dev/tty
-        COMPANY_URL=$(sanitize_url "$COMPANY_URL")
-        [[ "$COMPANY_URL" =~ ^https?://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/.*)?$ ]] && break
-        warn "That doesn't look like a website address — please type it like: https://www.yourfirm.de"
-      done
-      echo "  Using: ${COMPANY_NAME} — ${COMPANY_URL}"
+  # ── 1. Anthropic first-time-use form (all six routing regions) ─────────────
+  # Model access is granted PER REGION. The eu. geo cross-region inference
+  # profile can route a request to any of these six regions (verify with
+  # `aws bedrock get-inference-profile`); a region that never received the
+  # use-case form rejects the call with an aws-marketplace AccessDenied, no
+  # matter how long you wait. So submit the one-time form in every one.
+  local PROFILE_REGIONS=(eu-central-1 eu-west-1 eu-west-3 eu-north-1 eu-south-1 eu-south-2)
+  say "Step 1/6 — Anthropic use-case form (six EU routing regions)"
+  local pr FORM_JSON="" covered=0
+  for pr in "${PROFILE_REGIONS[@]}"; do
+    if aws bedrock get-use-case-for-model-access --region "$pr" >/dev/null 2>&1; then
+      ok "Use-case form already on file: ${pr}"
+      covered=$((covered + 1))
+      continue
     fi
-    # Schema per AWS API reference (all six fields required):
-    #   intendedUsers: "0" = internal employees, "1" = external users
-    local FORM_JSON
-    if command -v jq >/dev/null; then
-      FORM_JSON=$(jq -n \
-        --arg cn "$COMPANY_NAME" \
-        --arg cw "$COMPANY_URL" \
-        --arg uc "$USE_CASE_TEXT" \
-        '{companyName:$cn, companyWebsite:$cw, intendedUsers:"0",
-          industryOption:"Legal", otherIndustryOption:"", useCases:$uc}')
-    else
-      FORM_JSON=$(printf '{"companyName":"%s","companyWebsite":"%s","intendedUsers":"0","industryOption":"Legal","otherIndustryOption":"","useCases":"%s"}' \
-        "$COMPANY_NAME" "$COMPANY_URL" "$USE_CASE_TEXT")
+    # Collect company data and build the form once — the first time any region
+    # needs it. Subsequent regions reuse the same FORM_JSON.
+    if [[ -z "$FORM_JSON" ]]; then
+      if [[ -z "$COMPANY_NAME" || -z "$COMPANY_URL" ]]; then
+        echo "  The one-time Anthropic use-case form has not been submitted yet."
+        read -rp "  Company name: " COMPANY_NAME </dev/tty
+        COMPANY_NAME=$(sanitize_text "$COMPANY_NAME")
+        while :; do
+          read -rp "  Company website (e.g. https://www.yourfirm.de): " COMPANY_URL </dev/tty
+          COMPANY_URL=$(sanitize_url "$COMPANY_URL")
+          [[ "$COMPANY_URL" =~ ^https?://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/.*)?$ ]] && break
+          warn "That doesn't look like a website address — please type it like: https://www.yourfirm.de"
+        done
+        echo "  Using: ${COMPANY_NAME} — ${COMPANY_URL}"
+      fi
+      # Schema per AWS API reference (all six fields required):
+      #   intendedUsers: "0" = internal employees, "1" = external users
+      if command -v jq >/dev/null; then
+        FORM_JSON=$(jq -n \
+          --arg cn "$COMPANY_NAME" \
+          --arg cw "$COMPANY_URL" \
+          --arg uc "$USE_CASE_TEXT" \
+          '{companyName:$cn, companyWebsite:$cw, intendedUsers:"0",
+            industryOption:"Legal", otherIndustryOption:"", useCases:$uc}')
+      else
+        FORM_JSON=$(printf '{"companyName":"%s","companyWebsite":"%s","intendedUsers":"0","industryOption":"Legal","otherIndustryOption":"","useCases":"%s"}' \
+          "$COMPANY_NAME" "$COMPANY_URL" "$USE_CASE_TEXT")
+      fi
     fi
     if aws bedrock put-use-case-for-model-access \
-         --region "$REGION" \
+         --region "$pr" \
          --form-data "$(echo -n "$FORM_JSON" | base64 -w0)"; then
-      ok "Use-case form submitted"
+      ok "Use-case form submitted: ${pr}"
+      covered=$((covered + 1))
     else
-      warn "Form submission was rejected. The data sent was:"
+      warn "Form submission was rejected in ${pr}. The data sent was:"
       echo "$FORM_JSON" | sed 's/^/    /'
-      die "Fallback: open the Bedrock console → Chat/Text playground → pick a Claude model → submit the form there once, then re-run this script."
+      warn "Fallback for ${pr}: open the Bedrock console in ${pr} → Chat/Text playground → pick a Claude model → submit the form there once, then re-run this script."
     fi
-  fi
+  done
+  [[ "$covered" -gt 0 ]] || die "Use-case form could not be submitted in any of the six routing regions — see the errors above. Open the Bedrock console playground in one of them, submit it once, then re-run this script."
 
   # ── 2. §203 StGB hardening: model invocation logging OFF, EU-wide ──────────
   say "Step 2/6 — Professional secrecy check (§203 StGB): invocation logging"

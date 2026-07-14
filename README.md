@@ -119,7 +119,7 @@ Klicken Sie einmal in das dunkle Fenster, fügen Sie die Zeile ein (**Strg+V** u
 
 **Schritt 7.** Nun läuft Text durch, während die Einrichtung sechs Schritte abarbeitet. Jeder erledigte Schritt zeigt ein grünes **✓**. Verständlich übersetzt passiert Folgendes:
 
-1. Das einmalige Formular wird eingereicht ✓
+1. Das einmalige Formular wird eingereicht ✓ — und zwar in allen sechs EU-Regionen des Routing-Profils (`eu-central-1`, `eu-west-1`, `eu-west-3`, `eu-north-1`, `eu-south-1`, `eu-south-2`), da die Modell-Freischaltung pro Region getrennt ist.
 2. **Berufsgeheimnis-Prüfung:** Es wird sichergestellt, dass „Invocation Logging" — eine Funktion, die Nachrichteninhalte aufzeichnen würde — **überall in Europa ausgeschaltet** ist (und ggf. ausgeschaltet) ✓
 3. Ein abgeschotteter „technischer Benutzer" wird angelegt, der ausschließlich mit Claude sprechen darf, sonst keine Zugriffe in Ihrem Konto hat.
 4. Ein **API-Key** wird erzeugt, mit dem sich Claude Desktop später authentifiziert.✓
@@ -232,7 +232,7 @@ Die drei häufigsten Ursachen, in dieser Reihenfolge:
 3. Schritt 5 der Einrichtung hat nie ein grünes ✓ gezeigt — Teil 3 wiederholen und darauf achten.
 
 **„Beim Modell erscheint eine Fehlermeldung über ‚AWS Marketplace' / ‚Subscribe'."**
-Das gewählte Modell wurde noch nicht freigeschaltet. Prüfen Sie, dass im Abschnitt MODELS exakt `eu.anthropic.claude-opus-4-6-v1` eingetragen ist (Teil 4, Schritt 7). Falls ja: Teil 3 wiederholen (der Lauf schaltet das Modell frei) und ca. 5 Minuten warten.
+Das gewählte Modell wurde noch nicht freigeschaltet. Prüfen Sie, dass im Abschnitt MODELS exakt `eu.anthropic.claude-opus-4-6-v1` eingetragen ist (Teil 4, Schritt 7). Falls ja: Teil 3 wiederholen (der Lauf schaltet das Modell frei) und ca. 5 Minuten warten. Ursache kann auch ein fehlendes Use-Case-Formular in einer der sechs Routing-Regionen sein, in die das `eu.`-Profil verteilt — ein erneuter Skript-Lauf holt das für alle sechs Regionen nach.
 
 **„AWS meldet ein Zahlungsproblem."**
 In der AWS-Suchleiste **Billing** eintippen, **„Payment preferences"** öffnen und prüfen, ob die Zahlungsdaten gültig sind.
